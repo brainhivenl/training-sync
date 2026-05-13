@@ -74,14 +74,25 @@ func TestConcurrentLookup(t *testing.T) {
 	wg.Wait()
 }
 
-func TestExpiry(t *testing.T) {
+func TestConcurrentExpiry(t *testing.T) {
 	cache := NewCache()
-	cache.Put("api.example.com", []string{"10.0.0.1"}, 10*time.Millisecond)
+	cache.Put("api.example.com", []string{"10.0.0.1"}, 5*time.Millisecond)
 
-	time.Sleep(20 * time.Millisecond)
+	time.Sleep(10 * time.Millisecond)
 
-	_, ok := cache.Lookup("api.example.com")
-	if ok {
-		t.Error("expected record to be expired")
+	var wg sync.WaitGroup
+
+	for range 20 {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			if _, ok := cache.Lookup("api.example.com"); ok {
+				t.Error("expected record to be expired")
+			}
+		}()
 	}
+
+	wg.Wait()
 }

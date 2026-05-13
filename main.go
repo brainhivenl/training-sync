@@ -2,22 +2,17 @@ package main
 
 import (
 	"fmt"
-	"sync"
 	"time"
 )
 
 type Record struct {
-	mu        sync.RWMutex
 	Name      string
 	Addresses []string
 	TTL       time.Duration
 	CachedAt  time.Time
 }
 
-func (r Record) Expired() bool {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
+func (r *Record) Expired() bool {
 	return time.Since(r.CachedAt) > r.TTL
 }
 
@@ -40,37 +35,35 @@ func (c *Cache) Put(name string, addrs []string, ttl time.Duration) {
 	}
 }
 
-func (c *Cache) Lookup(name string) (Record, bool) {
+func (c *Cache) Lookup(name string) (*Record, bool) {
 	r, ok := c.entries[name]
 	if !ok {
-		return Record{}, false
+		return nil, false
 	}
 
 	if r.Expired() {
 		delete(c.entries, name)
-		return Record{}, false
+		return nil, false
 	}
 
-	return *r, true
+	return r, true
 }
 
-func (c *Cache) Resolve(domains []string) []Record {
-	var results []Record
+func (c *Cache) Resolve(domains []string) []*Record {
+	var results []*Record
 
 	for _, domain := range domains {
 		go func() {
 			addrs := fakeLookup(domain)
 			c.Put(domain, addrs, 30*time.Second)
+
+			if r, ok := c.Lookup(domain); ok {
+				results = append(results, r)
+			}
 		}()
 	}
 
-	time.Sleep(15 * time.Millisecond)
-
-	for _, domain := range domains {
-		if r, ok := c.Lookup(domain); ok {
-			results = append(results, r)
-		}
-	}
+	time.Sleep(20 * time.Millisecond)
 
 	return results
 }
